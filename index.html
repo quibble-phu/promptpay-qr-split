@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-width=1.0">
+    <title>Bill Splitter</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+    <style>
+        body { background-color: #f4f6f9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .app-container { max-width: 520px; margin: 0 auto; background: white; min-height: 100vh; box-shadow: 0 0 20px rgba(0,0,0,0.08); }
+        .friend-badge { cursor: pointer; user-select: none; transition: 0.2s; border: 2px solid transparent; }
+        .friend-badge.selected { background-color: #e7f1ff !important; color: #0d6efd !important; border-color: #0d6efd !important; font-weight: bold; }
+        .qr-slip-container { width: 340px; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 6px 15px rgba(0,0,0,0.08); border: 1px solid #e0e0e0; }
+        .qr-header { background-color: #143559; color: white; padding: 14px; text-align: center; font-weight: bold; letter-spacing: 1px; font-size: 1.1rem; }
+        .qr-promptpay-logo { display: inline-flex; align-items: center; border: 2px solid #143559; color: #143559; font-weight: 800; padding: 4px 12px; border-radius: 6px; margin-top: 20px; margin-bottom: 10px; font-size: 1rem; }
+        .qr-canvas { width: 220px; height: 220px; margin: 0 auto; display: block; }
+        .slip-amount { font-size: 2.5rem; font-weight: 800; color: #28a745; line-height: 1; }
+    </style>
+</head>
+<body>
+<div class="app-container p-3 p-md-4">
+    <h3 class="text-center mb-4 fw-bold" style="color: #143559;"><i class="fas fa-receipt text-primary me-2"></i>สลิปหารค่าข้าว</h3>
+    <div class="card mb-3 shadow-sm border-0 bg-light">
+        <div class="card-body">
+            <h6 class="card-title text-muted fw-bold"><i class="fas fa-wallet me-2"></i>1. บัญชีรับเงิน</h6>
+            <div class="mb-2"><input type="text" id="promptpayInput" class="form-control" placeholder="เบอร์พร้อมเพย์ / บัตรประชาชน"></div>
+            <div><input type="text" id="receiverName" class="form-control" placeholder="ชื่อบัญชี (แสดงใต้ QR)"></div>
+        </div>
+    </div>
+    <div class="card mb-3 shadow-sm border-0">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="card-title text-muted fw-bold m-0"><i class="fas fa-users me-2"></i>2. ใครกินบ้าง?</h6>
+                <div>
+                    <button class="btn btn-sm btn-outline-info" onclick="loadGroup()"><i class="fas fa-folder-open"></i> เลือกแก๊ง</button>
+                    <button class="btn btn-sm btn-outline-success" onclick="saveGroup()"><i class="fas fa-save"></i> บันทึกแก๊ง</button>
+                </div>
+            </div>
+            <div class="input-group mb-3 mt-2">
+                <span class="input-group-text bg-white"><i class="fas fa-user"></i></span>
+                <input type="text" id="friendNameInput" class="form-control" placeholder="ชื่อเพื่อน">
+                <button class="btn btn-primary px-3" onclick="addFriend()"><i class="fas fa-plus"></i> เพิ่ม</button>
+            </div>
+            <div id="friendsListDisplay" class="d-flex flex-wrap gap-2"></div>
+        </div>
+    </div>
+    <div class="card mb-3 shadow-sm border-0">
+        <div class="card-body">
+            <h6 class="card-title text-muted fw-bold"><i class="fas fa-utensils me-2"></i>3. รายการอาหาร</h6>
+            <div class="row g-2 mb-2">
+                <div class="col-7"><input type="text" id="itemName" class="form-control" placeholder="ชื่อเมนู"></div>
+                <div class="col-5">
+                    <div class="input-group">
+                        <input type="number" id="itemPrice" class="form-control" placeholder="ราคา">
+                        <span class="input-group-text bg-white text-muted">฿</span>
+                    </div>
+                </div>
+            </div>
+            <p class="mb-2 mt-3 text-muted" style="font-size: 0.85rem;"><i class="fas fa-hand-pointer me-1"></i> เลือกคนกินเมนูนี้</p>
+            <div id="itemEaters" class="d-flex flex-wrap gap-2 mb-3"><span class="text-muted small">กรุณาเพิ่มเพื่อนด้านบนก่อนครับ</span></div>
+            <button class="btn btn-outline-primary w-100 fw-bold" onclick="addItem()"><i class="fas fa-cart-plus me-1"></i> เพิ่มลงบิล</button>
+        </div>
+    </div>
+    <div class="card mb-3 shadow-sm border-0 bg-light">
+        <div class="card-body py-3 d-flex justify-content-around">
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="addServiceCharge" onchange="renderBill()">
+                <label class="form-check-label text-muted fw-bold" for="addServiceCharge">+ SC 10%</label>
+            </div>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="addVat" onchange="renderBill()">
+                <label class="form-check-label text-muted fw-bold" for="addVat">+ VAT 7%</label>
+            </div>
+        </div>
+    </div>
+    <div id="billSummary" class="mb-4">
+        <div class="d-flex justify-content-between align-items-end mb-2">
+            <h6 class="text-muted fw-bold m-0"><i class="fas fa-clipboard-list me-1"></i> รายการที่จดไว้</h6>
+            <button class="btn btn-sm btn-dark shadow-sm" onclick="showSummaryPopup()"><i class="fas fa-chart-pie me-1"></i> ดูสรุปยอดแต่ละคน</button>
+        </div>
+        <ul id="billList" class="list-group list-group-flush mb-2 border-top border-bottom"></ul>
+    </div>
+    <button class="btn btn-success btn-lg w-100 mb-4 fw-bold shadow" onclick="calculateBill()"><i class="fas fa-qrcode me-2"></i> สร้างสลิปเรียกเก็บเงิน!</button>
+    <div id="resultSection" class="d-none">
+        <hr class="my-4">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h4 class="text-success fw-bold m-0"><i class="fas fa-check-circle me-2"></i>ยอดที่ต้องโอน</h4>
+            <button class="btn btn-sm btn-outline-secondary" onclick="downloadAllSlips()"><i class="fas fa-images me-1"></i> โหลดทั้งหมด</button>
+        </div>
+        <div id="resultList" class="d-flex flex-column gap-5 pb-5 align-items-center"></div>
+    </div>
+</div>
+
+<script>
+    let friends = [];
+    let items = [];
+    const esc = s => s.replace(/[&<>'"]/g, t => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[t]));
+
+    function addFriend() {
+        const input = document.getElementById('friendNameInput');
+        const name = input.value.trim();
+        if (name && !friends.includes(name)) {
+            friends.push(name); input.value = ''; renderFriends(); renderEaterSelection();
+        } else if(friends.includes(name)) {
+            Swal.fire({ icon: 'warning', text: 'ชื่อนี้มีแล้วครับ' });
+        }
+    }
+    function removeFriend(name) {
+        friends = friends.filter(f => f !== name);
+        items.forEach(item => { item.eaters = item.eaters.filter(e => e !== name); });
+        renderFriends(); renderEaterSelection(); renderBill();
+    }
+    function renderFriends() {
+        document.getElementById('friendsListDisplay').innerHTML = friends.map(f => `
+            <span class="badge bg-secondary d-flex align-items-center gap-2 p-2 fs-6 shadow-sm">
+                ${esc(f)} <i class="fas fa-times" style="cursor:pointer;" onclick="removeFriend('${esc(f)}')"></i>
+            </span>`).join('');
+    }
+    function renderEaterSelection() {
+        const container = document.getElementById('itemEaters');
+        if(friends.length === 0) { container.innerHTML = '<span class="text-muted small">กรุณาเพิ่มเพื่อนด้านบนก่อนครับ</span>'; return; }
+        container.innerHTML = friends.map(f => 
+            `<span class="badge bg-white text-dark border friend-badge p-2 px-3 shadow-sm fs-6" onclick="this.classList.toggle('selected')">${esc(f)}</span>`
+        ).join('');
+    }
+    function saveGroup() {
+        if(friends.length === 0) { Swal.fire({ icon: 'warning', title: 'ยังไม่มีเพื่อน!', text: 'เพิ่มรายชื่อเพื่อนก่อนบันทึกแก๊งนะครับ' }); return; }
+        Swal.fire({
+            title: 'ตั้งชื่อแก๊ง', input: 'text', inputPlaceholder: 'เช่น แก๊งออฟฟิศ', showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก'
+        }).then((result) => {
+            if (result.isConfirmed && result.value) {
+                let groups = JSON.parse(localStorage.getItem('billGroups') || '{}');
+                groups[result.value] = friends;
+                localStorage.setItem('billGroups', JSON.stringify(groups));
+                Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', text: `บันทึกแก๊ง "${esc(result.value)}" แล้ว`, timer: 1500, showConfirmButton: false });
+            }
+        });
+    }
+    function loadGroup() {
+        let groups = JSON.parse(localStorage.getItem('billGroups') || '{}');
+        let groupNames = Object.keys(groups);
+        if(groupNames.length === 0) { Swal.fire({ icon: 'info', title: 'ยังไม่มีแก๊งประจำ', text: 'คุณยังไม่เคยบันทึกแก๊งไว้เลยครับ' }); return; }
+        let options = {}; groupNames.forEach(g => options[g] = g);
+        Swal.fire({
+            title: 'เลือกแก๊งประจำ', input: 'select', inputOptions: options, inputPlaceholder: 'เลือกแก๊ง...', showCancelButton: true, confirmButtonText: 'เลือก', cancelButtonText: 'ยกเลิก'
+        }).then((result) => {
+            if (result.isConfirmed && result.value) {
+                groups[result.value].forEach(f => { if(!friends.includes(f)) friends.push(f); });
+                renderFriends(); renderEaterSelection();
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'โหลดแก๊งสำเร็จ', showConfirmButton: false, timer: 1500 });
+            }
+        });
+    }
+    function addItem() {
+        const name = document.getElementById('itemName').value;
+        const price = parseFloat(document.getElementById('itemPrice').value);
+        const selected = document.querySelectorAll('#itemEaters .selected');
+        const eaters = Array.from(selected).map(b => b.innerText);
+        if (!name || isNaN(price) || eaters.length === 0) { Swal.fire({ icon: 'error', text: 'ใส่ข้อมูลให้ครบและเลือกคนกินด้วยครับ' }); return; }
+        items.push({ id: Date.now(), name, price, eaters });
+        document.getElementById('itemName').value = ''; document.getElementById('itemPrice').value = '';
+        selected.forEach(b => b.classList.remove('selected')); renderBill();
+        Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'เพิ่มแล้ว', showConfirmButton: false, timer: 1000 });
+    }
+    function removeItem(id) { items = items.filter(item => item.id !== id); renderBill(); }
+    function renderBill() {
+        document.getElementById('billList').innerHTML = items.map(item => `
+            <li class="list-group-item d-flex justify-content-between align-items-center px-2 py-3 bg-transparent">
+                <div>
+                    <div class="fw-bold text-dark">${esc(item.name)} <span class="text-success ms-2">${item.price} ฿</span></div>
+                    <small class="text-muted"><i class="fas fa-user-friends me-1"></i> ${item.eaters.map(esc).join(', ')}</small>
+                </div>
+                <button class="btn btn-sm btn-outline-danger border-0" onclick="removeItem(${item.id})"><i class="fas fa-trash"></i></button>
+            </li>`).join('');
+    }
+    function showSummaryPopup() {
+        if (items.length === 0) { Swal.fire({ icon: 'info', title: 'บิลว่างเปล่า', text: 'เพิ่มรายการอาหารก่อนดูสรุปนะครับ' }); return; }
+        let summary = {}; friends.forEach(f => summary[f] = { total: 0, menus: [] });
+        let multiplier = 1;
+        if (document.getElementById('addServiceCharge').checked) multiplier *= 1.10;
+        if (document.getElementById('addVat').checked) multiplier *= 1.07;
+        items.forEach(item => {
+            const cost = item.price / item.eaters.length;
+            item.eaters.forEach(e => { summary[e].total += (cost * multiplier); summary[e].menus.push(item.name); });
+        });
+        let htmlContent = '<ul class="list-group text-start shadow-sm mt-3">';
+        for (const [name, data] of Object.entries(summary)) {
+            if(data.total > 0) {
+                htmlContent += `<li class="list-group-item d-flex justify-content-between align-items-center py-3">
+                    <div class="ms-2 me-auto"><div class="fw-bold text-primary fs-5">${esc(name)}</div><div class="text-muted" style="font-size:0.8rem;">กิน: ${data.menus.map(esc).join(', ')}</div></div>
+                    <span class="badge bg-success rounded-pill fs-5">${data.total.toFixed(2)} ฿</span></li>`;
+            }
+        }
+        htmlContent += '</ul>';
+        Swal.fire({ title: '📊 สรุปยอดรวมแต่ละคน', html: htmlContent, confirmButtonText: 'ปิดหน้าต่าง', confirmButtonColor: '#143559', width: '450px' });
+    }
+    function generatePromptPayPayload(target, amount) {
+        function crc16(data) {
+            let crc = 0xFFFF;
+            for (let i = 0; i < data.length; i++) {
+                crc ^= data.charCodeAt(i) << 8;
+                for (let j = 0; j < 8; j++) {
+                    if ((crc & 0x8000) !== 0) crc = (crc << 1) ^ 0x1021; else crc <<= 1;
+                }
+            }
+            return (crc & 0xFFFF).toString(16).toUpperCase().padStart(4, '0');
+        }
+        target = target.replace(/[^0-9]/g, '');
+        let targetType = target.length >= 13 ? '02' : '01';
+        let targetVal = target;
+        if (targetType === '01') targetVal = target.replace(/^0/, '0066');
+        let pTarget = `${targetType}${targetVal.length.toString().padStart(2, '0')}${targetVal}`;
+        let pMerchant = `0016A000000677010111${pTarget}`;
+        pMerchant = `29${pMerchant.length.toString().padStart(2, '0')}${pMerchant}`;
+        let pAmount = '';
+        if (amount > 0) {
+            let amtStr = parseFloat(amount).toFixed(2);
+            pAmount = `54${amtStr.length.toString().padStart(2, '0')}${amtStr}`;
+        }
+        let payload = `000201010211${pMerchant}5303764${pAmount}5802TH6304`;
+        return payload + crc16(payload);
+    }
+    function calculateBill() {
+        const ppNumber = document.getElementById('promptpayInput').value.trim();
+        const receiverName = document.getElementById('receiverName').value.trim() || ppNumber;
+        if (!ppNumber || items.length === 0) { Swal.fire({ icon: 'warning', text: 'กรุณาใส่เบอร์รับเงินและรายการอาหารครับ' }); return; }
+        let summary = {}; friends.forEach(f => summary[f] = 0);
+        let multiplier = 1;
+        if (document.getElementById('addServiceCharge').checked) multiplier *= 1.10;
+        if (document.getElementById('addVat').checked) multiplier *= 1.07;
+        items.forEach(item => {
+            const cost = item.price / item.eaters.length;
+            item.eaters.forEach(e => summary[e] += (cost * multiplier));
+        });
+        const resultSection = document.getElementById('resultSection');
+        const resultList = document.getElementById('resultList');
+        resultList.innerHTML = '';
+        for (const [name, total] of Object.entries(summary)) {
+            if (total > 0) {
+                const roundedTotal = total.toFixed(2);
+                const slipId = `slip-${name.replace(/[^a-zA-Z0-9]/g, '-')}-${Date.now()}`;
+                const payload = generatePromptPayPayload(ppNumber, roundedTotal);
+                resultList.innerHTML += `
+                    <div class="d-flex flex-column align-items-center w-100 mb-2">
+                        <div id="${slipId}" class="qr-slip-container pb-4">
+                            <div class="qr-header"><i class="fas fa-qrcode me-2"></i> THAI QR PAYMENT</div>
+                            <div class="text-center"><div class="qr-promptpay-logo">PromptPay</div></div>
+                            <canvas id="canvas-${slipId}" class="qr-canvas"></canvas>
+                            <div class="text-center px-4 mt-2">
+                                <h5 class="fw-bold text-dark mb-1">${esc(receiverName)}</h5>
+                                <div class="text-muted small mb-3">เบอร์อ้างอิง: ${esc(ppNumber)}</div>
+                                <div class="slip-amount mb-3">${roundedTotal} <small class="fs-5 text-muted">บาท</small></div>
+                                <div class="badge bg-light text-dark border w-100 py-2 fs-6 shadow-sm"><i class="fas fa-user-circle me-1"></i> จ่ายโดย: ${esc(name)}</div>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary mt-3 px-4 rounded-pill shadow-sm fw-bold" onclick="downloadSingleSlip('${slipId}', '${esc(name)}')"><i class="fas fa-download me-2"></i> โหลดสลิปของ ${esc(name)}</button>
+                    </div>`;
+                setTimeout(() => { new QRious({ element: document.getElementById(`canvas-${slipId}`), value: payload, size: 300, level: 'M' }); }, 50);
+            }
+        }
+        resultSection.classList.remove('d-none'); resultSection.scrollIntoView({ behavior: 'smooth' });
+    }
+    function downloadSingleSlip(elementId, personName) {
+        const slipElement = document.getElementById(elementId);
+        html2canvas(slipElement, { scale: 2 }).then(canvas => {
+            const link = document.createElement('a');
+            link.download = `Bill_${personName}.png`; link.href = canvas.toDataURL('image/png'); link.click();
+            Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: `โหลดบิลแล้ว`, showConfirmButton: false, timer: 1500 });
+        });
+    }
+    function downloadAllSlips() {
+        const slipContainers = document.querySelectorAll('.qr-slip-container');
+        if(slipContainers.length === 0) return;
+        Swal.fire({ title: 'กำลังบันทึกรูป...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); }});
+        let delay = 0;
+        slipContainers.forEach((container, index) => {
+            setTimeout(() => {
+                const btn = container.nextElementSibling;
+                const match = btn.innerText.match(/โหลดสลิปของ (.*)/);
+                const personName = match ? match[1] : 'slip';
+                downloadSingleSlip(container.id, personName);
+                if(index === slipContainers.length - 1) setTimeout(() => Swal.close(), 1000);
+            }, delay);
+            delay += 600; 
+        });
+    }
+</script>
+</body>
+</html>
